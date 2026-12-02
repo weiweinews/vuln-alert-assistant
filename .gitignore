@@ -1,0 +1,31 @@
+# ===== Python 运行缓存 =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# ===== 虚拟环境（体积大，且含平台相关二进制）=====
+.venv/
+venv/
+ENV/
+
+# ===== PyInstaller 中间产物（dist/漏洞预警助手.exe 按用户要求随仓库发布）=====
+build/
+*.spec
+
+# ===== 本地用户数据与密钥（绝不入库）=====
+# 程序在运行时把这些写到 %APPDATA%\VulnAlertAssistant，
+# 这里额外兜底防止误把测试用的副本提交上去
+config.json
+*.sqlite
+*.sqlite3
+*.db
+*.log
+logs/
+
+# ===== 编辑器 / 系统文件 =====
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

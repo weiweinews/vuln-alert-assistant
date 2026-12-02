@@ -1,0 +1,4 @@
+# 推荐 Python 3.11（PyQt6 wheel 最稳定）
+PyQt6>=6.6.0
+requests>=2.31.0
+PySocks>=1.7.1
