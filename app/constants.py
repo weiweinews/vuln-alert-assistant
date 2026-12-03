@@ -5,7 +5,7 @@
 """
 
 APP_NAME = "漏洞预警助手"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 APP_ORGANIZATION = "VulnAlertAssistant"
 # Windows AppUserModelID：进程与 Toast 通知关联使用
 APP_AUMID = "VulnAlertAssistant.App.1"

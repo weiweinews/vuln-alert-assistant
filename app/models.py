@@ -5,7 +5,7 @@
 """
 
 from dataclasses import dataclass, asdict, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 
 
@@ -51,13 +51,20 @@ def now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def parse_iso_time(value: Optional[str]) -> str:
-    """把官方 ISO-8601 时间转换为本地时间字符串，失败返回空串。"""
+def parse_iso_time(value: Optional[str], assume_utc: bool = False) -> str:
+    """把官方 ISO-8601 时间转换为本地时间字符串，失败返回空串。
+
+    NVD API 返回的时间形如 ``2026-12-03T01:17:55.133``——不带 Z 或时区偏移，
+    但它实际是 UTC。对这类数据源传 ``assume_utc=True``，把无时区字符串按 UTC
+    解析后再转本地；带时区标识的字符串始终按标识转换。
+    """
     if not value:
         return ""
     try:
         v = value.strip().replace("Z", "+00:00")
         dt = datetime.fromisoformat(v)
+        if dt.tzinfo is None and assume_utc:
+            dt = dt.replace(tzinfo=timezone.utc)
         if dt.tzinfo is not None:
             dt = dt.astimezone()
         return dt.strftime("%Y-%m-%d %H:%M:%S")

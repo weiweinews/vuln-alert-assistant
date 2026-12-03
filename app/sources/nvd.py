@@ -217,7 +217,7 @@ class NvdSource(BaseSource):
             source=C.SOURCE_CVE,
             title=(desc[:110] + ("..." if len(desc) > 110 else "")) or vul_id,
             severity=severity,
-            published=parse_iso_time(cve.get("published")),
+            published=parse_iso_time(cve.get("published"), assume_utc=True),
             vendor=vendor,
             product=product,
             description=desc,

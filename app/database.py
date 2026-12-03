@@ -274,6 +274,43 @@ class Database:
             )
             self.conn.commit()
 
+    # ---------- 时区迁移 ----------
+    def migrate_published_timezone(self) -> int:
+        """把旧版本按 UTC 误存的发布时间修正为本地时间。
+
+        v1.0.4 之前 parse_iso_time 对 NVD 返回的无时区时间不做转换，
+        导致库里 published 存的是 UTC。这里用 raw_json 里的官方原始值
+        重新解析（assume_utc=True），精确且幂等，可重复执行不重复偏移。
+        返回修正的记录数。
+        """
+        import json as _json
+        from .models import parse_iso_time
+
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT vul_id, published, raw_json FROM vulnerabilities "
+                "WHERE raw_json <> '' AND raw_json IS NOT NULL"
+            ).fetchall()
+            changed = 0
+            for vul_id, published, raw in rows:
+                try:
+                    data = _json.loads(raw)
+                except (ValueError, TypeError):
+                    continue
+                raw_pub = data.get("published") if isinstance(data, dict) else None
+                if not raw_pub:
+                    continue
+                fixed = parse_iso_time(raw_pub, assume_utc=True)
+                if fixed and fixed != published:
+                    self.conn.execute(
+                        "UPDATE vulnerabilities SET published = ? WHERE vul_id = ?",
+                        (fixed, vul_id),
+                    )
+                    changed += 1
+            if changed:
+                self.conn.commit()
+            return changed
+
     # ---------- 拉取日志与元数据 ----------
     def add_fetch_log(self, source: str, status: str, message: str, count: int = 0) -> None:
         with self._lock:

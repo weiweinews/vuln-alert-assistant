@@ -78,6 +78,13 @@ def main() -> None:
     logger.info("=== %s v%s 启动，配置目录: %s ===", C.APP_NAME, C.APP_VERSION, CONFIG_DIR)
 
     db = Database(DB_PATH, logger)
+    # 一次性修正旧版本误按 UTC 存储的发布时间（幂等，raw_json 精确重解析）
+    try:
+        fixed = db.migrate_published_timezone()
+        if fixed:
+            logger.info("时区迁移：修正了 %d 条漏洞的发布时间为本地时间", fixed)
+    except Exception as exc:
+        logger.warning("时区迁移失败（不影响启动）: %s", exc)
     http = HttpClient(config, logger)
     window = MainWindow(config, db, http, logger)
     tray = TrayManager(window, app, logger)
