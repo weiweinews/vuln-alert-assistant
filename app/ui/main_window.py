@@ -324,8 +324,8 @@ class MainWindow(QMainWindow):
         start_row = self.table.rowCount()
         self.table.setUpdatesEnabled(False)
         try:
-            items = self.db.query(**self._query_kwargs(), limit=self._PAGE_SIZE,
-                                  offset=self._loaded_rows)
+            items = self.db.query_light(**self._query_kwargs(), limit=self._PAGE_SIZE,
+                                        offset=self._loaded_rows)
             self.table.setRowCount(start_row + len(items))
             for offset, item in enumerate(items):
                 row = start_row + offset

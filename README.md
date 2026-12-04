@@ -3,7 +3,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-lightgrey.svg)](https://www.microsoft.com/windows/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.5-orange.svg)](app/constants.py)
+[![Version](https://img.shields.io/badge/version-1.0.6-orange.svg)](app/constants.py)
 
 Windows 平台漏洞实时监控工具。后台静默运行，发现新漏洞时通过 Windows 通知中心提醒。
 技术栈：Python 3.11 + PyQt6 + SQLite + PyInstaller，最终输出**单文件 exe**（无需安装依赖）。
@@ -24,6 +24,7 @@ Windows 平台漏洞实时监控工具。后台静默运行，发现新漏洞时
 - 发布时间统一按本机本地时区显示（NVD 的 UTC 时间自动转换，旧库升级时精确迁移一次）
 - 漏洞描述**按需**中文翻译（MyMemory 公开 API，结果本地缓存，不做后台批量翻译）
 - SQLite 本地历史（重启不丢失）、清除历史、开机自启动
+- SQLite 性能调优：未读部分索引 + 发布时间复合索引 + 页缓存/内存映射，20 万条级大库点击详情毫秒响应；列表与详情查询跳过原始 JSON 大字段
 - 厂商补丁状态**手动**查询：GitHub Advisory Database、Red Hat Security Data、开源项目官方通告入口
 - 本地日志：`%APPDATA%\VulnAlertAssistant\logs\app.log`
 

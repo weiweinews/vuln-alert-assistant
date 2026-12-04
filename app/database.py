@@ -21,8 +21,14 @@ class Database:
         self.conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
         self.conn.row_factory = sqlite3.Row
         with self._lock:
+            # WAL + NORMAL：读写并发更好，落盘开销更低（异常断电最多丢最后一事务，可接受）
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=NORMAL")
+            # 缓存与内存映射：20 万条 / 1GB 级库避免频繁磁盘 I/O
+            self.conn.execute("PRAGMA cache_size=-65536")     # 64 MB 页缓存
+            self.conn.execute("PRAGMA temp_store=MEMORY")     # 排序/临时表走内存
+            self.conn.execute("PRAGMA mmap_size=268435456")   # 256 MB 内存映射
+            self.conn.execute("PRAGMA busy_timeout=10000")
             self._create_tables()
             self.conn.commit()
 
@@ -57,6 +63,15 @@ class Database:
         self.conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_vul_severity ON vulnerabilities(severity)"
         )
+        # 20 万条以上时这两个索引是关键：
+        # - 未读统计：未读通常只占少数，部分索引让它从全表扫描降到毫秒级
+        # - 列表排序：published + vul_id 复合索引覆盖 ORDER BY，避免临时 B 树排序
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_vul_unread ON vulnerabilities(is_read) WHERE is_read=0"
+        )
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_vul_pub_id ON vulnerabilities(published DESC, vul_id DESC)"
+        )
         self.conn.execute("""
             CREATE TABLE IF NOT EXISTS fetch_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -87,6 +102,12 @@ class Database:
         "vul_id", "source", "title", "severity", "published", "vendor", "product",
         "description", "scope", "cause", "fix_solution", "mitigation",
         "reference_url", "detail_url", "raw_json", "is_read", "created_at",
+    )
+    # 详情展示所需字段（排除 raw_json 大字段，避免每次点击读取几 KB~20KB 文本）
+    _DETAIL_COLUMNS = tuple(c for c in _COLUMNS if c != "raw_json")
+    # 列表展示所需字段（更精简：只有表格用到的 8 列）
+    _LIST_COLUMNS = (
+        "vul_id", "source", "title", "severity", "published", "vendor", "product", "is_read",
     )
 
     def upsert_many(self, items: List[Vulnerability]) -> List[Vulnerability]:
@@ -169,14 +190,21 @@ class Database:
         keyword_filter: Optional[List[str]] = None,
         limit: int = 0,
         offset: int = 0,
+        columns: Optional[tuple] = None,
     ) -> List[Vulnerability]:
-        """按条件查询，按发布时间倒序。limit<=0 表示不限制条数。"""
+        """按条件查询，按发布时间倒序。limit<=0 表示不限制条数。
+
+        默认只取详情字段，不读 raw_json 大字段（20 万条库里这是主要体积来源）。
+        ORDER BY 使用 published + vul_id，与 idx_vul_pub_id 复合索引匹配，
+        避免大库上的临时 B 树排序。
+        """
+        cols = columns if columns is not None else self._DETAIL_COLUMNS
         where, params = self._build_where(
             severity, source, keyword, time_range, keyword_filter
         )
         sql = (
-            "SELECT * FROM vulnerabilities" + where
-            + " ORDER BY published DESC, rowid DESC"
+            "SELECT " + ",".join(cols) + " FROM vulnerabilities" + where
+            + " ORDER BY published DESC, vul_id DESC"
         )
         if limit > 0:
             sql += " LIMIT ? OFFSET ?"
@@ -184,6 +212,23 @@ class Database:
         with self._lock:
             rows = self.conn.execute(sql, params).fetchall()
         return [Vulnerability.from_row(r) for r in rows]
+
+    def query_light(
+        self,
+        severity: str = "",
+        source: str = "",
+        keyword: str = "",
+        time_range: str = "全部",
+        keyword_filter: Optional[List[str]] = None,
+        limit: int = 0,
+        offset: int = 0,
+    ) -> List[Vulnerability]:
+        """列表专用查询：只取表格 8 列，进一步减少 I/O 与对象构造开销。"""
+        return self.query(
+            severity=severity, source=source, keyword=keyword,
+            time_range=time_range, keyword_filter=keyword_filter,
+            limit=limit, offset=offset, columns=self._LIST_COLUMNS,
+        )
 
     def count_query(
         self,
@@ -203,9 +248,11 @@ class Database:
             ).fetchone()[0])
 
     def get(self, vul_id: str) -> Optional[Vulnerability]:
+        """按编号取详情。排除 raw_json 大字段，点击漏洞时不再读取几 KB 原始数据。"""
         with self._lock:
             row = self.conn.execute(
-                "SELECT * FROM vulnerabilities WHERE vul_id = ?", (vul_id,)
+                "SELECT " + ",".join(self._DETAIL_COLUMNS)
+                + " FROM vulnerabilities WHERE vul_id = ?", (vul_id,)
             ).fetchone()
         return Vulnerability.from_row(row) if row else None
 
